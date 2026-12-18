@@ -1,0 +1,14 @@
+__pycache__/
+*.py[cod]
+*.so
+*.o
+*.egg-info/
+.venv/
+build/
+dist/
+.env*
+*.pt
+*.pth
+*.npy
+*.npz
+*.safetensors
