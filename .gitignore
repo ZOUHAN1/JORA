@@ -12,3 +12,8 @@ dist/
 *.npy
 *.npz
 *.safetensors
+data/
+scores/
+*.jsonl
+*.meta.json
+*.score.json

@@ -1,0 +1,3 @@
+# Inference and WikiText/GSM8K preparation; keep external evaluators separate.
+vllm==0.28.0
+datasets>=3

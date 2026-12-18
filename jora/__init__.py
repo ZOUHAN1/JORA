@@ -35,10 +35,14 @@ def route(weights, ids, gram, *, mapped=None, folded=None, pool=32,
     Inputs must be contiguous CUDA tensors. This wrapper is inference-only.
     Use only the first sizes[t] entries of each result row. See README for flags.
     """
-    import torch
-
     if (mapped is None) != (folded is None):
         raise ValueError("decode requires both mapped and folded")
+    return _dispatch(weights, ids, gram, mapped, folded, pool, experimental_row4, True)
+
+
+def _dispatch(weights, ids, gram, mapped, folded, pool, experimental_row4, solve):
+    import torch
+
     if pool not in (32, 64):
         raise ValueError("pool must be 32 or 64")
     if weights.ndim != 2 or weights.shape[1] != 8 or not 0 < len(weights) < 2**28:
@@ -47,10 +51,12 @@ def route(weights, ids, gram, *, mapped=None, folded=None, pool=32,
     decode = mapped is not None
     width = 8 if decode else 4
     if not decode:
-        mapped, folded = ids, weights  # not used by the JORA prefill kernel
+        mapped = ids
+        if solve:
+            folded = weights  # unused in JORA prefill
     inputs = [(weights, torch.float32, (n, 8)), (ids, torch.int32, (n, 8)),
               (gram, torch.float32, (128, 128)), (mapped, torch.int32, (n, 8)),
-              (folded, torch.float32, (n, 8))]
+              (folded, torch.float32, (n, 8 if solve else width))]
     for x, dtype, shape in inputs:
         if (not x.is_cuda or x.device != device or x.dtype != dtype or
                 x.shape != shape or not x.is_contiguous() or x.requires_grad):
@@ -69,7 +75,7 @@ def route(weights, ids, gram, *, mapped=None, folded=None, pool=32,
                 residual, counts)
         for x, _, _ in inputs:
             x.record_stream(stream)
-        rc = fn(*(x.data_ptr() for x in args), n, 128, 8, width, 1e-5, 1,
+        rc = fn(*(x.data_ptr() for x in args), n, 128, 8, width, 1e-5, int(solve),
                 2 if decode else 1, pool, stream.cuda_stream)
         if rc:
             raise RuntimeError(f"JORA launch failed (status {rc})")

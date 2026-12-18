@@ -1,10 +1,21 @@
-# JORA
+# JORA: Joint Expert-Output Reweighting for Training-Free MoE Acceleration
 
-CUDA kernels for jointly adjusting the coefficients of retained experts in
-mixture-of-experts inference. This release contains the optimized routing and
-solve step, a small PyTorch binding, and a NumPy reference. It does **not**
-include a serving engine, model weights, calibration data, or a third-party
-decode selector.
+JORA keeps a smaller set of MoE experts and jointly adjusts their weights to
+approximate the original mixture, without retraining the model. An offline
+Gram table makes the online solve independent of the hidden dimension.
+
+**[Reproduction guide](REPRODUCE.md)** · [Calibration](jora/calibration.py) ·
+[Selection and mapping](jora/policy.py) · [CUDA solver](jora/csrc/fastdiv.cu) ·
+[vLLM adapter](jora/worker.py) · [Evaluation](jora/evaluate.py) ·
+[Timing](jora/bench.py)
+
+The CUDA fastdiv source is the optimized experimental implementation.
+The surrounding Python code is a portable reconstruction for Qwen3-30B-A3B,
+not a snapshot of the original cluster environment. The model adapter targets
+vLLM 0.28.0, eager BF16, one GPU. It does not implement the original CUDA Graph
+or expert-parallel benchmark stack. No weights, gold labels or benchmark
+results are bundled. Check the optional GPU tests before using this adapter
+for measurements.
 
 ## What is optimized?
 
@@ -42,7 +53,7 @@ From the repository root:
 
 ```sh
 make
-make test
+make test                    # includes PyTorch CPU tests
 JORA_TEST_CUDA=1 make test
 ```
 
@@ -86,7 +97,8 @@ for result in (prefill, decode):
   ascending ID order. For native eight-expert prefill bypass the solver.
 - **Decode:** provide both `mapped` (int32 destinations) and `folded`
   (FP32 per-slot fallback weights), each [N,8]. Construct the pool and
-  mapping upstream. The caller must enforce the declared pool cap (32 or 64);
+  mapping with [the selector](jora/policy.py). The caller of the low-level
+  API must enforce the declared pool cap (32 or 64);
   the cap alone does not build a pool. Repeated destinations collapse in
   first-occurrence order. The solve uses the original weights, not the
   folded weights.
@@ -104,4 +116,4 @@ for result in (prefill, decode):
 The default CUDA source is preserved byte-for-byte
 (SHA-256 `439b07de6daded42fbfb4df28f48cf870c871d3fb7bb75c6eeca5ecec3c0b587`).
 The experimental file uses a relative include. The standalone Python API is
-new and is not the benchmark harness.
+new. The public eager benchmark is a separate caller of this API.
